@@ -1,0 +1,31 @@
+# Settings used by the Ingress template in this repository.
+ingress:
+  apiHost: sandbox-api.rohithkankipati.com
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+
+base:
+  fastSandbox:
+    namespaces:
+      createSystem: false
+      create: false
+
+opensandbox-server:
+  server:
+    replicaCount: 1
+    env:
+      - name: OPENSANDBOX_SERVER_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: opensandbox-api-key
+            key: api-key
+    gateway:
+      enabled: true
+      host: sandbox.rohithkankipati.com
+      gatewayRouteMode: uri
+
+ingress-gateway:
+  enabled: true
+  gateway:
+    replicaCount: 1
+    gatewayRouteMode: uri

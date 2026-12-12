@@ -1,0 +1,42 @@
+{{- $api := required "Set ingress.apiHost" .Values.ingress.apiHost -}}
+{{- $gateway := (index .Values "opensandbox-server").server.gateway.host -}}
+{{- if eq $api $gateway }}{{ fail "Choose distinct API and sandbox hostnames" }}{{ end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opensandbox
+  namespace: {{ .Release.Namespace }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ required "Supply an ingress class" .Values.ingress.className | quote }}
+  {{- with .Values.ingress.tlsSecret }}
+  tls:
+    - hosts:
+        - {{ $api | quote }}
+        - {{ $gateway | quote }}
+      secretName: {{ . | quote }}
+  {{- end }}
+  rules:
+    - host: {{ $api | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opensandbox-server
+                port:
+                  number: 80
+    - host: {{ $gateway | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opensandbox-ingress-gateway
+                port:
+                  number: 80
