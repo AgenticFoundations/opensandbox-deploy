@@ -1,0 +1,46 @@
+# Network rules for every sandbox in the `opensandbox` namespace. Sandboxes run untrusted code:
+# they may reach the internet (package installs such as npm and pip), but nothing internal.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sandboxes
+  namespace: opensandbox
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  # Only OpenSandbox's server and gateway reach a sandbox (its command service and ports);
+  # never another sandbox or anything else in the cluster.
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: opensandbox-system
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [opensandbox-server, opensandbox-ingress-gateway]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    # The internet, minus private and link-local ranges: the cluster's pods and services, the
+    # node and its Docker networks (where the LLM gateway and other homelab services listen),
+    # and the home LAN. Public homelab hostnames still go out through Cloudflare like any site.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10
+              - 169.254.0.0/16
+              - 127.0.0.0/8

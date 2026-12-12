@@ -79,6 +79,7 @@ if [[ -z $secret ]]; then
     "${kube[@]}" -n "$namespace" get secret "$secret_name" -o name
 fi
 helm upgrade --install opensandbox "$chart" --kube-context "$context" "${options[@]}" --wait --timeout 10m
+"${kube[@]}" apply -f sandbox-network.yaml
 echo "Helm release is ready. Checking the API and sandbox gateway routes."
 ./verify.sh "$context"
 if "$with_console"; then

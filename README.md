@@ -32,6 +32,10 @@ To check the API route alone from the Mac after deploy:
 curl --noproxy '*' --fail -H 'Host: sandbox-api.rohithkankipati.com' http://127.0.0.1:8080/health
 ```
 
+## Sandbox network
+
+Deploy applies [sandbox-network.yaml](sandbox-network.yaml) to the `opensandbox` namespace, where sandboxes run. Sandboxes may reach the internet, so package installs such as `npm install` and `pip install` work, and DNS. They can't reach anything internal: the cluster's pods and services, the node and its Docker networks, or the home LAN. Public homelab hostnames are reached through Cloudflare like any other site. Only OpenSandbox's server and gateway can connect to a sandbox.
+
 ## Publish through the existing Cloudflare Tunnel
 
 The `homelab-edge` connector and `k3d-asf-server-0` share the Docker network named `homelab-edge`. ASF publishes `asf.rohithkankipati.com` through this connector. The hostname routes are managed in Cloudflare. [Shared tunnel configuration](../homelab-edge/README.md)
