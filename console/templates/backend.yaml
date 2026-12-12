@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opensandbox-console-bff
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: opensandbox-console-bff}
+  template:
+    metadata:
+      labels: {app: opensandbox-console-bff}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      volumes:
+        - name: tenants
+          emptyDir: {medium: Memory}
+      initContainers:
+        - name: configure-tenant
+          image: opensandbox-local/console-bff:{{ .Chart.AppVersion }}
+          imagePullPolicy: Never
+          command: [python, -c]
+          args:
+            - |
+              import json, os
+              from pathlib import Path
+              key = json.dumps(os.environ["LIFECYCLE_KEY"], ensure_ascii=False)
+              path = Path("/run/console/tenants.toml")
+              path.write_text(f'[[tenants]]\nname="local"\nnamespace="opensandbox"\napi_keys=[{key}]\n')
+              path.chmod(0o400)
+          env:
+            - name: LIFECYCLE_KEY
+              valueFrom:
+                secretKeyRef: {name: opensandbox-api-key, key: api-key}
+          volumeMounts:
+            - {name: tenants, mountPath: /run/console}
+      containers:
+        - name: bff
+          image: opensandbox-local/console-bff:{{ .Chart.AppVersion }}
+          imagePullPolicy: Never
+          securityContext: {allowPrivilegeEscalation: false}
+          ports:
+            - {name: http, containerPort: 8091}
+          envFrom:
+            - secretRef: {name: opensandbox-console-auth}
+          env:
+            - {name: LIFECYCLE_API_BASE, value: "http://opensandbox-server:80/v1"}
+            - {name: TENANTS_TOML_PATH, value: "/run/console/tenants.toml"}
+            - {name: BFF_COOKIE_SECURE, value: {{ ternary "true" "false" (not (empty .Values.publicHost)) | quote }}}
+            - {name: BFF_CORS_ORIGINS, value: {{ ternary (printf "https://%s" .Values.publicHost) "http://sandbox-console.localhost:8080" (not (empty .Values.publicHost)) | quote }}}
+          volumeMounts:
+            - {name: tenants, mountPath: /run/console, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensandbox-console-bff
+spec:
+  selector: {app: opensandbox-console-bff}
+  ports:
+    - {name: http, port: 8091, targetPort: http}

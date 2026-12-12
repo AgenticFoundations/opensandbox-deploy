@@ -1,0 +1,3 @@
+# Local access through k3d's loopback mapping on port 8080.
+# Set publicHost for HTTPS through Cloudflare Access and secure session cookies.
+publicHost: ""

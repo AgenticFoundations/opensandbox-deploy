@@ -41,3 +41,43 @@ The `homelab-edge` connector and `k3d-asf-server-0` share the Docker network nam
 3. Outside the local route, confirm that unauthenticated requests are challenged or denied on both hostnames. With Access credentials, confirm the lifecycle API accepts the OpenSandbox key. Request sandbox endpoints with `secureAccess: true` and send the returned endpoint headers when accessing them. Access credentials used for the gateway should be stripped by the trusted edge before forwarding to sandbox applications.
 
 Publication is separate from Helm deployment. Local verification exercises the host rules and services. Testing Cloudflare DNS, TLS and Access requires requests through the published HTTPS hostnames. [OpenSandbox Secure Access](https://open-sandbox.ai/guides/secure-access) · [Cloudflare Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+
+## Developer Console
+
+For a running OpenSandbox installation, add the upstream browser UI with:
+
+```sh
+./setup.sh console k3d-asf traefik
+```
+
+Open **[the local console](http://sandbox-console.localhost:8080/login)** on the Mac hosting k3d. Choose **Tenant User** to create and manage sandboxes. To copy the existing lifecycle key for that login on macOS:
+
+```sh
+kubectl --context k3d-asf -n opensandbox-system get secret opensandbox-api-key \
+  -o jsonpath='{.data.api-key}' | base64 -D | pbcopy
+```
+
+For **Platform Admin**, use the dedicated console credential:
+
+```sh
+kubectl --context k3d-asf -n opensandbox-system get secret opensandbox-console-auth \
+  -o jsonpath='{.data.BFF_ADMIN_TOKEN}' | base64 -D | pbcopy
+```
+
+The console command builds the two official images for the cluster’s Linux architecture with the existing Docker engine (OrbStack by default), imports them with k3d, and installs the separate `opensandbox-console` Helm release in `opensandbox-system`. Its backend uses the existing lifecycle Service and maps the API key to a single tenant named `local`. The login token and session-signing secret persist across upgrades. After rotating the lifecycle key, restart the console backend so its init container reloads the tenant configuration. Optional Kubernetes diagnostics require additional RBAC; the default installation grants the console access only through the lifecycle API.
+
+For a fresh stack, the same feature is available through the normal setup command:
+
+```sh
+./setup.sh render traefik --with-console
+./setup.sh deploy k3d-asf traefik --with-console
+./setup.sh verify k3d-asf --with-console
+```
+
+To verify just the console, use `./console/verify.sh k3d-asf`. It checks the login page, admin session, and the private API’s sandbox listing. To remove the UI, use `helm --kube-context k3d-asf -n opensandbox-system uninstall opensandbox-console`. This preserves the core release and the separately created login Secret.
+
+### Publish the console
+
+The default hostname is local. For remote access, protect `sandbox-console.rohithkankipati.com` with your owner-only Cloudflare Access policy. Set `publicHost: sandbox-console.rohithkankipati.com` in [console/values.yaml](console/values.yaml), then rerun `./setup.sh console k3d-asf traefik`. This switches the console hostname and enables Secure session cookies. Add that hostname to the existing `homelab-edge` tunnel with origin `http://k3d-asf-server-0:80`, retaining the original Host header. Use the HTTPS login URL for browser sessions in this mode. The console continues to call the lifecycle API inside the cluster.
+
+When upgrading OpenSandbox, keep the console chart’s `appVersion` aligned with the upstream release tag in `setup.sh`. [Upstream Developer Console](https://github.com/opensandbox-group/OpenSandbox/tree/release-1.3.0/console)

@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opensandbox-console-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: opensandbox-console-web}
+  template:
+    metadata:
+      labels: {app: opensandbox-console-web}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: opensandbox-local/console-web:{{ .Chart.AppVersion }}
+          imagePullPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opensandbox-console-web
+spec:
+  selector: {app: opensandbox-console-web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opensandbox-console
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: {{ required "Supply an ingress class" .Values.ingressClass | quote }}
+  rules:
+    - host: {{ default "sandbox-console.localhost" .Values.publicHost | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opensandbox-console-web
+                port: {number: 80}
